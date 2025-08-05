@@ -25,6 +25,7 @@ class Encoding(Enum):
     ROS2MSG = "ros2msg"  # .db3, .mcap
     PROTOBUF = "protobuf"  # .mcap
     PX4ULOG = "px4ulog"  # .ulg
+    ARDUPILOT_DATAFLASH = "ardupilot_dataflash"  # .bin
 
 
 class Ros2Schema(Protocol):
@@ -140,6 +141,48 @@ def _px4ulog_strings_from_ulg(robolog_path: str | pathlib.Path) -> dict[str, str
     return schemas
 
 
+@functools.lru_cache(maxsize=128)
+def _ardupilotdf_strings_from_bin(robolog_path: str | pathlib.Path) -> dict[str, str]:
+    """Return a mapping of message type names to DataFlash schema strings.
+
+    Each schema string is a YAML mapping of field names to ``FMT`` format
+    characters as defined by ArduPilot. This function parses the ``FMT``
+    records present in the log to extract these definitions.
+    """
+    try:
+        from pymavlink import dfreader
+    except ImportError as err:  # pragma: no cover - import guard
+        raise ImportError(
+            "pymavlink is required to parse ArduPilot DataFlash logs."
+            " Install with 'uv sync --group ardupilot'."
+        ) from err
+
+    path = pathlib.Path(robolog_path)
+    filename = str(path)
+    reader = (
+        dfreader.DFReader_text(filename)
+        if dfreader.DFReader_is_text_log(filename)
+        else dfreader.DFReader_binary(filename)
+    )
+
+    # Iterate through the entire log to populate reader.formats with all FMT
+    # definitions. ``recv_msg`` returns ``None`` when EOF is reached.
+    while reader.recv_msg() is not None:
+        pass
+
+    schemas: dict[str, str] = {}
+    for fmt in reader.formats.values():
+        if fmt.name in {"FMT", "FMTU"}:
+            continue
+        schema_dict = {col: fmt.format[i] for i, col in enumerate(fmt.columns)}
+        schemas[fmt.name] = yaml.dump(schema_dict)
+
+    # Close underlying file handle to free resources
+    getattr(reader, "filehandle", None) and reader.filehandle.close()
+
+    return schemas
+
+
 def schema_encoding(robolog_path: str | pathlib.Path, type_name: str) -> Encoding:
     """Return the schema encoding of the given message type in the robolog."""
     path = pathlib.Path(robolog_path).absolute()
@@ -163,11 +206,14 @@ def schema_encoding(robolog_path: str | pathlib.Path, type_name: str) -> Encodin
         case robolog.RobologType.PX4_ULG_FILE:
             return Encoding.PX4ULOG
 
+        case robolog.RobologType.ARDUPILOT_BIN_FILE:
+            return Encoding.ARDUPILOT_DATAFLASH
+
         case _:
             raise robolog.UnsupportedRobologTypeError(robolog_path)
 
 
-def schema_string(robolog_path: str | pathlib.Path, type_name: str) -> str | bytes:
+def schema_string(robolog_path: str | pathlib.Path, type_name: str) -> str | bytes:  # noqa: C901, PLR0912
     """Return the schema string/bytes of the given message type in the robolog."""
     path = pathlib.Path(robolog_path).absolute()
 
@@ -198,6 +244,12 @@ def schema_string(robolog_path: str | pathlib.Path, type_name: str) -> str | byt
         case robolog.RobologType.PX4_ULG_FILE:
             try:
                 return _px4ulog_strings_from_ulg(path)[type_name]
+            except KeyError as err:
+                raise SchemaNotFoundError(type_name) from err
+
+        case robolog.RobologType.ARDUPILOT_BIN_FILE:
+            try:
+                return _ardupilotdf_strings_from_bin(path)[type_name]
             except KeyError as err:
                 raise SchemaNotFoundError(type_name) from err
 

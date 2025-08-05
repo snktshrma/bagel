@@ -35,6 +35,10 @@ def make_topic_message_reader(
             from src.reader.px4.ulg import topic
 
             return topic.TopicMessageReader(robolog_path, use_cache=use_cache)
+        case robolog.RobologType.ARDUPILOT_BIN_FILE:
+            from src.reader.ardupilot.bin import topic
+
+            return topic.TopicMessageReader(robolog_path, use_cache=use_cache)
 
         case _:
             raise robolog.UnsupportedRobologTypeError(robolog_path)
@@ -66,6 +70,10 @@ def make_type_message_reader(
             from src.reader.px4.ulg import type as type_
 
             return type_.TypeMessageReader(robolog_path, use_cache=use_cache)
+        case robolog.RobologType.ARDUPILOT_BIN_FILE:
+            from src.reader.ardupilot.bin import type as type_
+
+            return type_.TypeMessageReader(robolog_path, use_cache=use_cache)
 
         case _:
             raise robolog.UnsupportedRobologTypeError(robolog_path)
@@ -95,6 +103,10 @@ def make_topic_frequency_reader(
 
         case robolog.RobologType.PX4_ULG_FILE:
             from src.reader.px4.ulg import frequency
+
+            return frequency.TopicFrequencyReader(robolog_path, use_cache=use_cache)
+        case robolog.RobologType.ARDUPILOT_BIN_FILE:
+            from src.reader.ardupilot.bin import frequency
 
             return frequency.TopicFrequencyReader(robolog_path, use_cache=use_cache)
 

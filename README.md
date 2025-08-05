@@ -41,6 +41,7 @@ Bagel works with a wide range of common robotics and sensor log formats out of t
 | ✅ **ROS 2** (`.mcap`, `.db3`) |
 | ✅ **ROS 1** (`.bag`)          |
 | ✅ **PX4** (`.ulg`)            |
+| x  **ArduPilot DataFlash** (`.bin`, `.log`) |
 
 Don't forget to join our [Discord server](https://discord.gg/QJDwuDGJsH)!
 
@@ -103,3 +104,11 @@ Build and start the Bagel MCP server in a container with this command.
 ```sh
 docker compose run --build --service-ports ros2-kilted uv run main.py up mcp
 ```
+
+## Adding Custom Log Format Support
+
+To add your own log format:
+
+1. **Implement a converter** under `src/convert/` that knows how to translate raw messages into Python dictionaries and PyArrow schemas.
+2. **Implement a reader** under `src/reader/` that iterates through log files and outputs messages. Register the reader in `src/reader/factory.py` and the converter in `src/convert/factory.py`.
+3. **Declare optional dependencies** in `pyproject.toml` ; can install required packages with `uv sync --group <name>`.
